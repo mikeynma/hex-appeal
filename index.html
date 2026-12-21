@@ -19,7 +19,7 @@
 <meta name="theme-color" content="#0e081a">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preload" href="fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fraunces-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 <script src="/count.js" defer></script>
 </head>
@@ -37,7 +37,7 @@
 <main>
 <section class="hero wrap">
   <div class="hero-text">
-    <span class="badge badge-big">Out now for the ZX Spectrum Next: version 1.0, free</span>
+    <span class="badge badge-big">Out now for the ZX Spectrum Next: version 1.1, free</span>
     <h1><img class="logo" src="logo.png" width="524" height="88" alt="Hex Appeal"></h1>
     <p class="lead">A small frog in a deep hex.</p>
     <p>Fennick Tumbril brewed a potion to make himself irresistible. He got one word of the recipe wrong, and now he's a frog at the bottom of a very old, very dark dungeon.</p>
@@ -110,7 +110,7 @@
       <p class="eyebrow">Download</p>
       <h2>Play it</h2>
       <p>It's free. A folder for a ZX Spectrum Next (any model) or an emulator: the game and the files it reads beside it. All eight levels, the duels, the ending and the rounds after it. Found a bug? Leave a comment on the itch.io page: say where you were and what happened.</p>
-      <p class="meta">Version <!--v-->v1.0, 21 December 2026, 1097 KB<!--/v-->. <a href="#changes">What's new in it</a></p>
+      <p class="meta">Version <!--v-->v1.1, 21 December 2026, 1098 KB<!--/v-->. <a href="#changes">What's new in it</a></p>
       <div class="actions"><a class="btn" href="hex-appeal.zip" download>Download the zip</a><a class="btn btn-ghost" href="https://mikeynma.itch.io/hex-appeal">On itch.io</a></div>
     </div>
     <ol class="steps">
@@ -248,6 +248,182 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</pre><p>Only the code shown here. The game, its art, music, voices and text are all rights reserved.</p></details>
   </div>
+  <h2 class="made-next">Letters lit like gilding</h2>
+  <div class="made">
+    <p>Hex Appeal's letters were drawn for it, pixel by pixel, in an 8x12 cell: a fat face like an apothecary's jar label, with three-pixel stems and hairline joins, because the story starts with a potion. Two other hands were drawn too (a witch's curling script and a wonky storybook brush) and tried on the game's real screens before this one was picked.</p>
+    <p>Each letter is printed straight into the 256-colour screen. Instead of one ink, it gets four, one for each band of its rows: pale at the top, gold in the middle, dark brown at the foot, like the gilded title. The four colours sit at fixed places in every painting's palette, so they are true 9-bit colours on any screen. Over a painting, the letter is first drawn once in dark plum, one pixel right and one down: a shadow that keeps it readable on the spell book's parchment or the red sun.</p>
+    <p>The inner loop writes each band's colour as an immediate (<code>ld a, n</code>) patched in before the letter is drawn, so lighting by rows costs nothing per pixel. It's quicker than the old one-ink routine; the shadow doubles it to about 10,000 T a letter.</p>
+    <p class="made-pic"><img src="shots/letters.png" width="460" height="240" loading="lazy" alt="Close up: the spell book's words in gold, cream and green letters, each paler at the top and darker at the foot, with a plum shadow"></p>
+    <!--src src/layer2.asm l2_char l2_num1--><figure class="code"><figcaption><code>src/layer2.asm</code></figcaption><pre><code><span class="c">; Draw character A from our 8x12 font at (draw_x, draw_y), lit from above: its rows in</span>
+<span class="c">; text_ink's ramp of four inks (ink_ramps: rows 0-2, 3-4, 5-6, 7-11), pale at the top and dark</span>
+<span class="c">; at the foot like the title's gilding. On text_paper TRANSPARENT (a painting) it casts a</span>
+<span class="c">; shadow, COL_SHADOW a pixel right and down, so it reads over anything; on any other paper a</span>
+<span class="c">; plain cell of it goes first. The frog (`) is always green. Then draw_x moves on 8.</span>
+<span class="c">; Characters that would pass x = 320 aren't drawn. About 5,000 T a letter, 9,500 with its</span>
+<span class="c">; shadow (was about 6,500). Clobbers AF, BC, DE, HL.</span>
+<span class="l">l2_char:</span>
+    ld hl, (draw_x)             <span class="c">; off the right edge: draw nothing, so a runaway</span>
+    ld bc, 320 - 8 + 1          <span class="c">; string can't write past the screen</span>
+    or a
+    sbc hl, bc
+    ret nc
+    ld c, a
+    ld a, (text_ink)
+    ld b, a
+    ld a, c
+    cp '`'                      <span class="c">; (the frog: green whatever the ink)</span>
+    jr nz, $+4
+    ld b, INK_FROG
+    sub 32
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    ld d, h
+    ld e, l                     <span class="c">; DE = 4n</span>
+    add hl, hl                  <span class="c">; 8n</span>
+    add hl, de                  <span class="c">; 12n</span>
+    ld de, font
+    add hl, de
+    push hl
+    ld hl, ink_ramps - 4        <span class="c">; the ramp's four inks into .glyph</span>
+    ld a, b
+    add hl, a
+    push hl
+    call l2_map                 <span class="c">; DE = the cell</span>
+    ld a, (text_paper)
+    cp TRANSPARENT
+    jr z, .shade
+    ld c, 8                     <span class="c">; a plain cell</span>
+<span class="l">.pcol:</span>
+    push de
+    ld b, FONT_H
+<span class="l">.prow:</span>
+    ld (de), a
+    inc e
+    djnz .prow
+    pop de
+    inc d
+    dec c
+    jr nz, .pcol
+    ld a, d
+    sub 8
+    ld d, a
+    pop hl
+    pop bc                      <span class="c">; (BC = the glyph)</span>
+    jr .lit
+<span class="l">.shade:</span>
+    ld a, COL_SHADOW
+    ld (.c0 + 1), a
+    ld (.c1 + 1), a
+    ld (.c2 + 1), a
+    ld (.c3 + 1), a
+    pop hl
+    pop bc
+    push hl
+    push bc
+    ld h, b
+    ld l, c
+    push de
+    inc d
+    inc e
+    call .glyph
+    pop de
+    pop bc
+    pop hl
+<span class="l">.lit:</span>
+    ld a, (hl)
+    inc hl
+    ld (.c0 + 1), a
+    ld a, (hl)
+    inc hl
+    ld (.c1 + 1), a
+    ld a, (hl)
+    inc hl
+    ld (.c2 + 1), a
+    ld a, (hl)
+    ld (.c3 + 1), a
+    ld h, b
+    ld l, c
+    call .glyph
+    ld hl, (draw_x)
+    ld bc, 8
+    add hl, bc
+    ld (draw_x), hl
+    ret
+<span class="c">; The glyph at HL drawn at DE in the four inks below (written in by l2_char). Keeps DE.</span>
+<span class="c">; Clobbers AF, BC, HL.</span>
+<span class="l">.glyph:</span>
+    push de
+    ld c, $80                   <span class="c">; glyph bit for the current column</span>
+<span class="l">.col:</span>
+    push hl
+    push de
+    ld b, 3                     <span class="c">; rows 0-2: the pale top</span>
+<span class="l">.r0:</span>
+    ld a, (hl)
+    inc hl
+    and c
+    jr z, .n0
+<span class="l">.c0:</span>
+    ld a, 0
+    ld (de), a
+<span class="l">.n0:</span>
+    inc e
+    djnz .r0
+    ld b, 2                     <span class="c">; rows 3-4</span>
+<span class="l">.r1:</span>
+    ld a, (hl)
+    inc hl
+    and c
+    jr z, .n1
+<span class="l">.c1:</span>
+    ld a, 0
+    ld (de), a
+<span class="l">.n1:</span>
+    inc e
+    djnz .r1
+    ld b, 2                     <span class="c">; rows 5-6</span>
+<span class="l">.r2:</span>
+    ld a, (hl)
+    inc hl
+    and c
+    jr z, .n2
+<span class="l">.c2:</span>
+    ld a, 0
+    ld (de), a
+<span class="l">.n2:</span>
+    inc e
+    djnz .r2
+    ld b, FONT_H - 7            <span class="c">; rows 7-11: the dark foot</span>
+<span class="l">.r3:</span>
+    ld a, (hl)
+    inc hl
+    and c
+    jr z, .n3
+<span class="l">.c3:</span>
+    ld a, 0
+    ld (de), a
+<span class="l">.n3:</span>
+    inc e
+    djnz .r3
+    pop de
+    pop hl
+    inc d
+    srl c
+    jr nc, .col
+    pop de
+    ret
+
+<span class="l">ink_ramps:</span>  INK_RAMPS_DATA      <span class="c">; text_ink's ramps (gfx.py's INK_RAMPS: a ramp's number x 4)</span>
+<span class="l">ink_pal:</span>    INCBIN "ink_pal.bin"    <span class="c">; their true colours, for palette_init</span></code></pre></figure><!--/src-->
+    <ul>
+      <li><b>The panel</b> does the same for free: its tilemap patterns have 16 colours anyway, so each letter's top, middle, foot and shadow are just four of them.</li>
+      <li><b>The candlelight</b> is two palette writes every fourth frame from the interrupt, stepping the gold's top two colours through a little flicker table.</li>
+      <li><b>A gotcha:</b> the palette's index register is shared, so anything else that writes a palette does it with interrupts off.</li>
+    </ul>
+    <p class="meta">Checked in JNEXT. The code shown is MIT, as above.</p>
+  </div>
 </section>
 
 <section id="changes" class="wrap">
@@ -257,6 +433,8 @@ SOFTWARE.</pre><p>Only the code shown here. The game, its art, music, voices and
     <article>
       <header><time datetime="2026-12-21">21 December 2026</time><!--new--></header>
       <ul>
+        <li><b>Version 1.1: lettering of its own.</b> Every word in the game is now in letters drawn for Hex Appeal: a fat-faced hand like the label on a potion jar, gilded and lit from above like the title, with a shadow so it reads over the paintings. The gold flickers like candlelight, a little frog points the way in the spell book, and the panel is a plum banner hung from a brass rod. Why: players said games made with AI all look alike. This one now looks like itself.</li>
+        <li>This page's text is set in Fraunces, picked to go with it.</li>
         <li><b>Version 1.0: the whole game.</b> Eight levels, the Conclave's magicians to out-duel, the ending, and harder rounds after it. Thank you, testers.</li>
         <li><b>Cleaner stone:</b> the dungeon's floors and walls are flat, bevelled blocks now, with no speckled shading, after a tester asked for a more Amiga look. The pictures and video here are new too.</li>
         <li>The title now shows the version as v1.0.</li>
@@ -330,7 +508,7 @@ SOFTWARE.</pre><p>Only the code shown here. The game, its art, music, voices and
   <img src="icon.png" width="24" height="24" alt="">
   <div>
     <p>Hex Appeal is a free game for the ZX Spectrum Next, written in Z80 assembly. Made in the UK, by the maker of <a href="https://mikeynma.github.io/quazadroid/">Quazadroid</a> and <a href="https://mikeynma.github.io/down-and-back-again/">Down and Back Again</a>. <a href="https://mikeynma.github.io/">More games for the Next</a>. Also on <a href="https://mikeynma.itch.io/hex-appeal">itch.io</a>.</p>
-    <p class="small">Our own game, with its own story, levels, art and music, inspired by the 8-bit classics. Headings in Cinzel Decorative and text in Geist, both under the SIL Open Font License.</p>
+    <p class="small">Our own game, with its own story, levels, art and music, inspired by the 8-bit classics. Headings in Cinzel Decorative and text in Fraunces (an old-style serif with a soft, slightly wonky turn, picked for this game), both under the SIL Open Font License.</p>
   </div>
 </footer>
 
